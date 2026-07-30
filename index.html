@@ -209,8 +209,7 @@ h2.title em{font-style:italic;color:var(--gold)}
 
 /* TASADOR ONLINE */
 #tasador{background:var(--white)}
-.tas-intro{font-size:0.98rem;line-height:1.8;color:var(--ink);max-width:680px;margin-bottom:44px}
-.tas-wrap{display:grid;grid-template-columns:1.15fr 1fr;gap:40px;align-items:start}
+.tas-wrap{margin-top:44px;display:grid;grid-template-columns:1.15fr 1fr;gap:40px;align-items:start}
 .tas-form{background:var(--cream);border:1px solid var(--mist);border-radius:4px;padding:32px}
 .tas-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
 .tas-row.tas-row-3{grid-template-columns:1fr 1fr 1fr}
@@ -622,7 +621,6 @@ footer{background:#0f0e0c;padding:36px 72px;display:flex;align-items:center;just
 <section id="tasador">
   <div class="ey reveal">Tasador online</div>
   <h2 class="title reveal">Estimá el valor<br/>de tu <em>propiedad</em></h2>
-  <p class="tas-intro reveal">Ingresá las características de tu propiedad y obtené un valor de referencia en segundos, calculado con los precios de publicación por metro cuadrado que releva el Instituto de Estadística y Censos de la Ciudad (IDECBA/GCBA) para cada barrio. Es una estimación orientativa: para un valor exacto, un tasador matriculado tiene que visitar la propiedad.</p>
 
   <div class="tas-wrap">
     <form class="tas-form reveal" id="tas-form" onsubmit="return false;">
@@ -1684,8 +1682,8 @@ function calcularTasacion() {
   let precio = baseM2 * m2 * tipoMult * (1 + ajuste);
   if (cochera) precio += TASADOR_COCHERA_USD;
 
-  const bajo = Math.round(precio * 0.92 / 500) * 500;
-  const alto = Math.round(precio * 1.08 / 500) * 500;
+  const bajo = Math.round(precio * 0.96 / 500) * 500;
+  const alto = Math.round(precio * 1.04 / 500) * 500;
 
   document.getElementById('tas-empty').style.display = 'none';
   document.getElementById('tas-result-body').style.display = 'block';
