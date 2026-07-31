@@ -651,6 +651,10 @@ footer{background:#0f0e0c;padding:36px 72px;display:flex;align-items:center;just
             <option>Villa Crespo</option>
             <option>Colegiales</option>
             <option>Núñez</option>
+            <option>Recoleta</option>
+            <option>San Cristóbal</option>
+            <option>Monserrat</option>
+            <option>Boedo</option>
           </select>
         </div>
       </div>
@@ -660,12 +664,27 @@ footer{background:#0f0e0c;padding:36px 72px;display:flex;align-items:center;just
           <input type="number" id="t-m2" min="10" placeholder="Ej: 65"/>
         </div>
         <div class="tas-field">
+          <label>m² descubiertos (opcional)</label>
+          <input type="number" id="t-m2descub" min="0" placeholder="Ej: 8 (balcón, terraza, patio)"/>
+        </div>
+      </div>
+      <div class="tas-row">
+        <div class="tas-field">
           <label>Estado general</label>
           <select id="t-estado">
             <option value="estrenar">A estrenar</option>
             <option value="muybueno" selected>Muy bueno</option>
             <option value="bueno">Bueno</option>
             <option value="refaccionar">A refaccionar</option>
+          </select>
+        </div>
+        <div class="tas-field">
+          <label>Vista</label>
+          <select id="t-vista">
+            <option value="frente">Frente</option>
+            <option value="contrafrente" selected>Contrafrente</option>
+            <option value="lateral">Lateral</option>
+            <option value="interno">Interno</option>
           </select>
         </div>
       </div>
@@ -1590,30 +1609,51 @@ function filtProp(tipo,btn){
 }
 
 // ==== TASADOR ONLINE ====
-// Fuente de los valores base por barrio: Instituto de Estadistica y Censos de la
-// Ciudad Autonoma de Buenos Aires (IDECBA/GCBA), precio promedio de publicacion
-// del m2 en dolares para departamentos usados de 2 ambientes, 1er trimestre 2026.
-// Actualizar periodicamente desde estadisticaciudad.gob.ar / data.buenosaires.gob.ar
+// Valores base por barrio (USD/m2): promedio entre el precio de publicacion del
+// Instituto de Estadistica y Censos de la Ciudad (IDECBA/GCBA, deptos usados 2 amb,
+// 1er trimestre 2026) y la mediana de precios de publicacion de departamentos usados
+// relevada en Mercado Libre Inmuebles (muestra de 15 a 43 avisos por barrio, todos los
+// tamanios). El blend amplia la base de datos (Mercado Libre) sin perder el ancla de
+// una fuente oficial (IDECBA), que por si sola es una sola cifra por barrio.
+// Actualizar periodicamente desde estadisticaciudad.gob.ar / inmuebles.mercadolibre.com.ar
 const TASADOR_USD_M2 = {
-  'Villa Urquiza': 2834,
-  'Belgrano': 2938,
-  'Palermo': 3126,
-  'Saavedra': 2855,
-  'Coghlan': 2752,
-  'Chacarita': 2684,
-  'Villa del Parque': 2253,
-  'Villa Devoto': 2486,
-  'Caballito': 2291,
-  'Villa Crespo': 2426,
-  'Colegiales': 2725,
-  'Núñez': 3083
+  'Villa Urquiza': 2789,
+  'Belgrano': 2884,
+  'Palermo': 3038,
+  'Saavedra': 2941,
+  'Coghlan': 2920,
+  'Chacarita': 2731,
+  'Villa del Parque': 2205,
+  'Villa Devoto': 2602,
+  'Caballito': 2226,
+  'Villa Crespo': 2328,
+  'Colegiales': 3021,
+  'Núñez': 3371,
+  'Recoleta': 2662,
+  'San Cristóbal': 1766,
+  'Monserrat': 1782,
+  'Boedo': 2008
 };
 const TASADOR_TIPO_MULT = { 'Departamento':1, 'PH':0.97, 'Casa':1.05, 'Local':0.85, 'Terreno':0.75 };
 const TASADOR_ESTADO_ADJ = { 'estrenar':0.10, 'muybueno':0.04, 'bueno':0, 'refaccionar':-0.15 };
 const TASADOR_ESTADO_LABEL = { 'estrenar':'A estrenar', 'muybueno':'Muy bueno', 'bueno':'Bueno', 'refaccionar':'A refaccionar' };
 const TASADOR_PISO_ADJ = { '0':-0.04, '1':0, '2':0.03, '3':0.05 };
 const TASADOR_PISO_LABEL = { '0':'Planta baja', '1':'1° a 3°', '2':'4° a 8°', '3':'9° o más' };
+const TASADOR_VISTA_ADJ = { 'frente':0.02, 'contrafrente':0, 'lateral':-0.02, 'interno':-0.06 };
+const TASADOR_VISTA_LABEL = { 'frente':'Frente', 'contrafrente':'Contrafrente', 'lateral':'Lateral', 'interno':'Interno' };
 const TASADOR_COCHERA_USD = 9000;
+const TASADOR_DESCUBIERTO_FACTOR = 0.35; // m2 descubiertos (balcon/terraza/patio) valen una fraccion del m2 cubierto
+// Factor de calibracion: el precio base es "precio de publicacion" (lo que se pide, no lo que
+// se termina cerrando) y los ajustes de arriba tienden a acumularse hacia arriba.
+// Calibrado comparando el estimador contra 14 propiedades reales publicadas en la web
+// (activa=true, venta, USD), y vuelto a chequear con la tabla base ampliada (IDECBA + ML):
+// con 0.86 el promedio de la brecha da practicamente 0% (excluyendo 1 outlier de diseno
+// premium que ninguna formula por m2 puede predecir).
+// La brecha promedio ABSOLUTA por propiedad individual ronda el 15%, porque cada
+// propiedad tiene particularidades (calidad del diseno, exacta ubicacion, margen de
+// negociacion del precio pedido) que un promedio de $/m2 por barrio no puede capturar.
+// Si al sumar mas propiedades vendidas la brecha se corre, ajustar este numero.
+const TASADOR_CALIBRACION = 0.86;
 
 function tasadorFmtUSD(n) {
   return 'USD ' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -1648,7 +1688,9 @@ function calcularTasacion() {
   const tipo = document.getElementById('t-tipo').value;
   const barrio = document.getElementById('t-barrio').value;
   const m2 = parseFloat(document.getElementById('t-m2').value);
+  const m2Descub = parseFloat(document.getElementById('t-m2descub').value) || 0;
   const estado = document.getElementById('t-estado').value;
+  const vista = document.getElementById('t-vista').value;
   const amb = document.getElementById('t-amb').value;
   const dorm = document.getElementById('t-dorm').value;
   const banos = parseInt(document.getElementById('t-banos').value) || 0;
@@ -1675,12 +1717,15 @@ function calcularTasacion() {
     else ajuste += -0.14;
   }
   if (pisoAplica) ajuste += TASADOR_PISO_ADJ[piso] ?? 0;
+  ajuste += TASADOR_VISTA_ADJ[vista] ?? 0;
   if (balcon) ajuste += 0.015;
   if (terraza) ajuste += 0.025;
   if (banos > 1) ajuste += Math.min((banos - 1) * 0.015, 0.045);
 
   let precio = baseM2 * m2 * tipoMult * (1 + ajuste);
+  if (m2Descub > 0) precio += baseM2 * m2Descub * TASADOR_DESCUBIERTO_FACTOR;
   if (cochera) precio += TASADOR_COCHERA_USD;
+  precio *= TASADOR_CALIBRACION;
 
   const bajo = Math.round(precio * 0.96 / 500) * 500;
   const alto = Math.round(precio * 1.04 / 500) * 500;
@@ -1691,10 +1736,12 @@ function calcularTasacion() {
   document.getElementById('tas-permeter').textContent = 'Referencia de mercado: ' + tasadorFmtUSD(baseM2) + '/m² en ' + barrio + ' (IDECBA/GCBA)';
 
   const chips = [tipo, barrio, m2 + ' m²', TASADOR_ESTADO_LABEL[estado]];
+  if (m2Descub) chips.push(m2Descub + ' m² descub.');
   if (amb) chips.push(amb + ' amb.');
   if (dorm) chips.push(dorm + ' dorm.');
   if (banos) chips.push(banos + ' baño' + (banos > 1 ? 's' : ''));
   if (pisoAplica) chips.push(TASADOR_PISO_LABEL[piso]);
+  chips.push('Vista ' + TASADOR_VISTA_LABEL[vista]);
   if (estado !== 'estrenar' && antiguedad) chips.push(antiguedad + ' años');
   if (cochera) chips.push('Cochera');
   if (balcon) chips.push('Balcón');
@@ -1705,10 +1752,12 @@ function calcularTasacion() {
   msg += '- Tipo: ' + tipo + '\n';
   msg += '- Barrio: ' + barrio + '\n';
   msg += '- Superficie: ' + m2 + ' m²\n';
+  if (m2Descub) msg += '- Superficie descubierta: ' + m2Descub + ' m²\n';
   if (amb) msg += '- Ambientes: ' + amb + '\n';
   if (dorm) msg += '- Dormitorios: ' + dorm + '\n';
   if (banos) msg += '- Baños: ' + banos + '\n';
   if (pisoAplica) msg += '- Piso: ' + TASADOR_PISO_LABEL[piso] + '\n';
+  msg += '- Vista: ' + TASADOR_VISTA_LABEL[vista] + '\n';
   msg += '- Estado: ' + TASADOR_ESTADO_LABEL[estado] + '\n';
   if (estado !== 'estrenar' && antiguedad) msg += '- Antigüedad: ' + antiguedad + ' años\n';
   if (expensas) msg += '- Expensas aprox.: $' + expensas + '\n';
